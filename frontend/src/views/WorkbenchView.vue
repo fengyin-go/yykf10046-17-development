@@ -6,6 +6,14 @@
         <p class="page-desc">{{ meta.desc }}</p>
       </div>
       <div class="page-actions">
+        <RouterLink
+          v-if="meta.key === 'export' || meta.key === 'prediction'"
+          class="btn primary"
+          data-testid="goto-exchange"
+          to="/exchange"
+        >
+          复核交换台（导出材料包/凭单）
+        </RouterLink>
         <button class="btn primary" data-testid="open-create" type="button" @click="openCreate">
           登记{{ meta.entity }}
         </button>
@@ -14,6 +22,12 @@
         </button>
       </div>
     </header>
+
+    <p v-if="successMessage" class="success-banner" data-testid="action-success" role="status">
+      {{ successMessage }}
+      <RouterLink v-if="meta.key === 'prediction'" class="success-link" to="/exchange">前往复核交换台查看材料包</RouterLink>
+    </p>
+    <p v-if="errorMessage" class="error-banner" role="alert" data-testid="action-error">{{ errorMessage }}</p>
 
     <div class="stat-row">
       <article v-for="item in stats" :key="item.label" class="stat-card">
@@ -110,6 +124,7 @@ const meta = moduleMeta(props.moduleKey)
 const rows = ref<EntryRow[]>([])
 const total = ref(0)
 const errorMessage = ref('')
+const successMessage = ref('')
 const filters = ref<Record<string, string>>({})
 const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
@@ -137,6 +152,7 @@ function resetFilters() {
 
 async function exportRows() {
   errorMessage.value = ''
+  successMessage.value = ''
   try {
     await downloadEntries(meta.key, filters.value)
   } catch (error) {
@@ -153,10 +169,12 @@ function openCreate() {
 async function submitCreate() {
   creating.value = true
   errorMessage.value = ''
+  successMessage.value = ''
   try {
     const result = await createEntry(meta.key, createValues.value)
     if (!result.ok) throw new Error(result.message)
     showCreate.value = false
+    successMessage.value = result.message || `${meta.entity}已登记`
     await reload()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '登记失败'
@@ -167,9 +185,11 @@ async function submitCreate() {
 
 async function runAction(action: string, row: EntryRow) {
   errorMessage.value = ''
+  successMessage.value = ''
   try {
     const result = await applyAction(meta.key, Number(row.id), action)
     if (!result.ok) throw new Error(result.message)
+    successMessage.value = result.message || `动作「${action}」已完成`
     await reload()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'

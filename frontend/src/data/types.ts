@@ -31,6 +31,8 @@ export type PageResult = {
 export type ActionResult = {
   ok: boolean
   message: string
+  code?: string | null
+  entry?: EntryRow | null
 }
 
 export type OverviewResult = {

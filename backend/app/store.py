@@ -35,13 +35,17 @@ class Store:
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             records = self.read(db, module)
-            token = self.active.set((db, module, records))
+            # 事务内首次读取的其他模块也进入缓存：领域服务可能在同一个写事务里
+            # 回写关联模块（如复核确认回写预测类别/状态），提交时统一落库。
+            ctx = {"db": db, "primary": module, "cache": {module: records}}
+            token = self.active.set(ctx)
             try:
                 yield
-                db.execute(
-                    "UPDATE modules SET records=? WHERE name=?",
-                    (json.dumps(records, ensure_ascii=False), module),
-                )
+                for name, rows in ctx["cache"].items():
+                    db.execute(
+                        "UPDATE modules SET records=? WHERE name=?",
+                        (json.dumps(rows, ensure_ascii=False), name),
+                    )
             finally:
                 self.active.reset(token)
 
@@ -57,9 +61,11 @@ class Store:
 
     def rows(self, module):
         active = self.active.get()
-        if active:
-            db, current, records = active
-            return records if module == current else self.read(db, module)
+        if active is not None:
+            cache = active["cache"]
+            if module not in cache:
+                cache[module] = self.read(active["db"], module)
+            return cache[module]
         with closing(self.connect()) as db:
             return self.read(db, module)
 

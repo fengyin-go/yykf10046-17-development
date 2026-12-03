@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.routers import ROUTERS
+from app.routers.exchange import router as exchange_router
 from app.store import store
 
 app = FastAPI(title="案例归因台", version="1.0.0")
@@ -34,7 +35,17 @@ def overview() -> dict[str, object]:
     return store.overview()
 
 
-# 资源路由含 /api/{module}，必须放在 health / overview 之后注册，
+# 复核交换材料包路由先于通用资源路由注册：同一套相对路径挂载到多个前缀，
+# 覆盖 /api/exchange、/api/export/packages、/api/export/exchange/... 等入口。
+for prefix in (
+    "/api/exchange",
+    "/api/export/exchange",
+    "/api/review/exchange",
+    "/api/export",
+):
+    app.include_router(exchange_router, prefix=prefix)
+
+# 资源路由含 /api/{module}，必须放在 health / overview / exchange 之后注册，
 # 否则固定路径会被动态路径抢先匹配。
 for module in ROUTERS:
     app.include_router(module.router)
